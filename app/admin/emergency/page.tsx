@@ -80,10 +80,13 @@ function getResponseArray(data: unknown): ApiRecord[] {
     root.emergencies,
     root.reports,
     root.results,
+    root.services,
+    root.items,
     root.data,
     nested.emergencies,
     nested.reports,
     nested.results,
+    nested.services,
     nested.items,
   ];
 
@@ -99,65 +102,76 @@ function getResponseArray(data: unknown): ApiRecord[] {
 function normalizeCase(item: ApiRecord): Case {
   const gps = asRecord(item.gpsCoordinates);
   const location = asRecord(item.location);
+  const consent = asRecord(item.consent);
 
-  const rawNeeds = getArray(item.needs);
+  const needs = getArray(item.needs)
+    .map((need) => {
+      if (typeof need === "string") {
+        return need.toLowerCase();
+      }
 
-  const needs = rawNeeds.map((need) => {
-    const value = typeof need === "string"
-      ? need
-      : getString(asRecord(need).name);
-
-    return value.toLowerCase();
-  }).filter(Boolean);
+      return getString(asRecord(need).name).toLowerCase();
+    })
+    .filter(Boolean);
 
   const urgency = getString(item.urgency).toLowerCase();
-  const rawType = getString(item.type || item.incidentType).toLowerCase();
 
-  const isOngoing =
-    urgency === "urgent" ||
-    urgency === "emergency" ||
-    rawType.includes("ongoing") ||
-    rawType.includes("emergency");
+  const rawType = getString(
+    item.type || item.incidentType
+  ).toLowerCase();
+
+  // Use explicit type if returned by the backend.
+  // Otherwise, use urgency as the fallback.
+  const isOngoing = rawType.includes("past")
+    ? false
+    : rawType.includes("ongoing") || rawType.includes("emergency")
+      ? true
+      : urgency === "urgent" || urgency === "emergency";
 
   const caseCode = getString(
     item.caseCode || item.id || item._id,
     "Unknown"
   );
 
-  const latitude = Number(
-    gps.lat ?? location.latitude ?? location.lat
+  const id = getString(
+    item._id || item.id || item.caseCode,
+    caseCode
   );
 
-  const longitude = Number(
-    gps.lng ?? location.longitude ?? location.lng
-  );
+  const latitudeValue =
+    gps.lat ?? location.latitude ?? location.lat;
 
-  const consent = asRecord(item.consent);
+  const longitudeValue =
+    gps.lng ?? location.longitude ?? location.lng;
+
+  const latitude =
+    latitudeValue !== undefined ? Number(latitudeValue) : NaN;
+
+  const longitude =
+    longitudeValue !== undefined ? Number(longitudeValue) : NaN;
 
   const dateValue =
+    item.incidentDate ||
     item.createdAt ||
     item.timestamp ||
-    item.incidentDate ||
     item.date;
 
-  const date = dateValue
-    ? new Date(String(dateValue)).toLocaleString()
-    : "Date unavailable";
+  const parsedDate = dateValue
+    ? new Date(String(dateValue))
+    : null;
 
-  const status = getString(
-    item.status,
-    isOngoing ? "Urgent" : "Pending Review"
-  );
+  const date =
+    parsedDate && !Number.isNaN(parsedDate.getTime())
+      ? parsedDate.toLocaleString()
+      : "Date unavailable";
 
   return {
-    id: caseCode,
+    id,
     caseCode,
     type: isOngoing ? "Ongoing Incident" : "Past Incident",
     date,
     location: getString(
-      item.locationText ||
-      item.address ||
-      item.region,
+      item.locationText || item.address || item.region,
       "Location not provided"
     ),
     description: getString(
@@ -166,15 +180,22 @@ function normalizeCase(item: ApiRecord): Case {
     ),
     needs,
     consent: consent.shareWithServices === true,
-    status,
+    status: getString(
+      item.status,
+      isOngoing ? "Urgent" : "Pending Review"
+    ),
     contact: getString(item.contact, "Not provided"),
     region: getString(item.region, "Not provided"),
     violenceType: getString(
       item.violenceType,
       "Not specified"
     ),
-    latitude: Number.isFinite(latitude) ? latitude : undefined,
-    longitude: Number.isFinite(longitude) ? longitude : undefined,
+    latitude: Number.isFinite(latitude)
+      ? latitude
+      : undefined,
+    longitude: Number.isFinite(longitude)
+      ? longitude
+      : undefined,
   };
 }
 
@@ -182,16 +203,19 @@ function normalizeProvider(item: ApiRecord): Provider {
   const nameObject = asRecord(item.name);
 
   const rawTypes = getArray(item.types);
+
   const category = getString(
     item.category || rawTypes[0],
     "Support"
   ).toLowerCase();
 
-  const services = getArray(item.services).map((service) =>
-    typeof service === "string"
-      ? service
-      : getString(asRecord(service).name)
-  ).filter(Boolean);
+  const services = getArray(item.services)
+    .map((service) =>
+      typeof service === "string"
+        ? service
+        : getString(asRecord(service).name)
+    )
+    .filter(Boolean);
 
   const id = getString(
     item._id || item.id || item.serviceId
@@ -208,7 +232,9 @@ function normalizeProvider(item: ApiRecord): Provider {
     phone: getString(item.phone),
     address: getString(item.address),
     services,
-    approved: item.approved !== false && item.status !== "pending",
+    approved:
+      item.approved !== false &&
+      item.status !== "pending",
   };
 }
 
@@ -239,14 +265,13 @@ export default function EmergencyPage() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  // GET ADMIN TOKEN
+  // ADMIN TOKEN
   const getToken = () => {
     if (typeof window === "undefined") return null;
-
     return sessionStorage.getItem("token");
   };
 
-  // AUTHENTICATED API HEADERS
+  // ADMIN AUTHENTICATION HEADERS
   const getHeaders = () => {
     const token = getToken();
 
@@ -262,7 +287,7 @@ export default function EmergencyPage() {
     };
   };
 
-  // FETCH ALL EMERGENCIES
+  // FETCH ALL EMERGENCY AND PAST REPORTS
   const fetchEmergencies = useCallback(async () => {
     setError("");
 
@@ -286,26 +311,32 @@ export default function EmergencyPage() {
 
       if (!response.ok) {
         throw new Error(
-          result.message || "Failed to retrieve emergency reports."
+          getString(
+            asRecord(result).message,
+            "Failed to retrieve reports."
+          )
         );
       }
 
       const records = getResponseArray(result);
-
       const normalized = records.map(normalizeCase);
 
       setCases(normalized);
 
       setSelectedCase((previous) => {
         if (!previous) {
-          return normalized.find(
-            (item) => item.type === "Ongoing Incident"
-          ) || null;
+          return (
+            normalized.find(
+              (item) => item.type === activeTab
+            ) || null
+          );
         }
 
-        return normalized.find(
-          (item) => item.id === previous.id
-        ) || null;
+        return (
+          normalized.find(
+            (item) => item.id === previous.id
+          ) || null
+        );
       });
 
     } catch (err) {
@@ -318,9 +349,9 @@ export default function EmergencyPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [activeTab]);
 
-  // FETCH MATCHING SUPPORT PROVIDERS
+  // FETCH NEARBY SUPPORT PROVIDERS
   const fetchProviders = useCallback(async (incident: Case) => {
     setProviders([]);
     setProviderError("");
@@ -337,7 +368,7 @@ export default function EmergencyPage() {
 
     if (incident.needs.length === 0) {
       setProviderError(
-        "The report does not specify any support needs."
+        "This report does not specify any support needs."
       );
       return;
     }
@@ -347,7 +378,6 @@ export default function EmergencyPage() {
     try {
       const allProviders: Provider[] = [];
 
-      // Match each requested support need.
       for (const need of incident.needs) {
         const params = new URLSearchParams({
           lat: String(incident.latitude),
@@ -367,7 +397,10 @@ export default function EmergencyPage() {
 
         if (!response.ok) {
           throw new Error(
-            result.message || "Unable to find nearby providers."
+            getString(
+              asRecord(result).message,
+              "Unable to find nearby providers."
+            )
           );
         }
 
@@ -378,7 +411,6 @@ export default function EmergencyPage() {
         );
       }
 
-      // Remove duplicate providers.
       const uniqueProviders = Array.from(
         new Map(
           allProviders.map((provider, index) => [
@@ -388,13 +420,15 @@ export default function EmergencyPage() {
         ).values()
       );
 
-      setProviders(
-        uniqueProviders.filter((provider) => provider.approved)
+      const approvedProviders = uniqueProviders.filter(
+        (provider) => provider.approved
       );
 
-      if (uniqueProviders.length === 0) {
+      setProviders(approvedProviders);
+
+      if (approvedProviders.length === 0) {
         setProviderError(
-          "No matching nearby providers were returned by the backend."
+          "No approved matching nearby providers were returned by the backend."
         );
       }
 
@@ -409,12 +443,12 @@ export default function EmergencyPage() {
     }
   }, []);
 
-  // LOAD REPORTS WHEN PAGE OPENS
+  // INITIAL LOAD
   useEffect(() => {
     fetchEmergencies();
   }, [fetchEmergencies]);
 
-  // LOAD PROVIDERS WHEN SELECTED CASE CHANGES
+  // LOAD PROVIDERS WHEN SELECTED REPORT CHANGES
   useEffect(() => {
     if (selectedCase) {
       fetchProviders(selectedCase);
@@ -424,7 +458,7 @@ export default function EmergencyPage() {
     }
   }, [selectedCase, fetchProviders]);
 
-  // FILTER CASES
+  // FILTER REPORTS
   const filteredCases = cases.filter(
     (item) =>
       item.type === activeTab &&
@@ -456,27 +490,37 @@ export default function EmergencyPage() {
     return <Brain size={18} />;
   };
 
-  // REFRESH
+  // REFRESH REPORTS
   const handleRefresh = () => {
     setRefreshing(true);
     setLoading(true);
     fetchEmergencies();
   };
 
-  // OPEN REFERRAL CONFIRMATION
+  // OPEN REFERRAL WINDOW
   const openReferral = (provider: Provider) => {
     setReferralProvider(provider);
     setReferralPin("");
     setReferralMessage("");
   };
 
-  // SHARE REPORT WITH PROVIDER
+  // CREATE REFERRAL
   const handleReferral = async () => {
     if (!selectedCase || !referralProvider) return;
 
     if (!selectedCase.consent) {
       setReferralMessage(
         "The survivor has not authorized sharing this report."
+      );
+      return;
+    }
+
+    if (
+      !selectedCase.caseCode ||
+      selectedCase.caseCode === "Unknown"
+    ) {
+      setReferralMessage(
+        "The report does not have a valid case code."
       );
       return;
     }
@@ -489,7 +533,9 @@ export default function EmergencyPage() {
     }
 
     if (!/^\d{4}$/.test(referralPin)) {
-      setReferralMessage("Enter the survivor's 4-digit PIN.");
+      setReferralMessage(
+        "Enter the survivor's 4-digit PIN."
+      );
       return;
     }
 
@@ -497,27 +543,41 @@ export default function EmergencyPage() {
     setReferralMessage("");
 
     try {
-      const response = await fetch(`${API_URL}/referrals`, {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify({
-          caseCode: selectedCase.caseCode,
-          pin: referralPin,
-          serviceId: referralProvider.id,
-          sharedFields: ["needs", "details"],
-        }),
-      });
+      const response = await fetch(
+        `${API_URL}/referrals`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            caseCode: selectedCase.caseCode,
+            pin: referralPin,
+            serviceId: referralProvider.id,
+            sharedFields: ["needs", "details"],
+          }),
+        }
+      );
 
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        const root = asRecord(result);
+        const nestedError = asRecord(root.error);
+
         throw new Error(
-          result.message || "Failed to create referral."
+          getString(
+            root.message || nestedError.message,
+            "Failed to create referral."
+          )
         );
       }
 
       setReferralMessage(
-        result.message || "Referral created successfully."
+        getString(
+          asRecord(result).message,
+          "Referral created successfully."
+        )
       );
 
       setReferralPin("");
@@ -841,6 +901,16 @@ export default function EmergencyPage() {
 
                   <div>
                     <p className="text-xs text-gray-400">
+                      Region
+                    </p>
+
+                    <p className="mt-1 text-sm font-semibold text-gray-700">
+                      {selectedCase.region}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-gray-400">
                       Location
                     </p>
 
@@ -879,14 +949,20 @@ export default function EmergencyPage() {
                     </p>
 
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {selectedCase.needs.map((need) => (
-                        <span
-                          key={need}
-                          className="rounded-full bg-[#EFF5E6] px-3 py-1.5 text-xs font-semibold text-[#536D0D]"
-                        >
-                          {need}
+                      {selectedCase.needs.length > 0 ? (
+                        selectedCase.needs.map((need) => (
+                          <span
+                            key={need}
+                            className="rounded-full bg-[#EFF5E6] px-3 py-1.5 text-xs font-semibold text-[#536D0D]"
+                          >
+                            {need}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-gray-400">
+                          No support needs provided.
                         </span>
-                      ))}
+                      )}
                     </div>
                   </div>
 
