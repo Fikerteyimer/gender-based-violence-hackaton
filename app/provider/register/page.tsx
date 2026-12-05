@@ -413,9 +413,7 @@ export default function ProviderRegister() {
           )}
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-400">
-          © 2026 #tsema. All rights reserved.
-        </p>
+       
       </div>
     </main>
   );
