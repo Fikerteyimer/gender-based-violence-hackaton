@@ -13,7 +13,7 @@ const navLinks = [
   { name: "Report", href: "/report" },
   { name: "Find Support", href: "/support" },
   { name: "Know Your Rights", href: "/rights" },
-  { name: "About Us", href: "/about" },
+  { name: "Apply as a Help Provider", href: "/apply" },
 ];
 
 export default function Navbar() {
@@ -23,8 +23,6 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#7cab05] bg-[#bfff00]">
       <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
-
-        {/* Logo and Brand Name */}
         <Link href="/" className="flex items-center gap-2">
           <Image
             src={tsema}
@@ -36,8 +34,7 @@ export default function Navbar() {
           </span>
         </Link>
 
-        {/* Desktop Navigation */}
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-7 lg:flex">
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -53,7 +50,6 @@ export default function Navbar() {
           ))}
         </div>
 
-        {/* Get Help */}
         <Link
           href="/report"
           className="hidden items-center gap-2 rounded-full bg-[#35451d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#263416] md:flex"
@@ -62,19 +58,17 @@ export default function Navbar() {
           <ArrowUpRight size={16} />
         </Link>
 
-        {/* Mobile Menu Button */}
         <button
           onClick={() => setMenuOpen(!menuOpen)}
-          className="rounded-lg p-2 text-[#292f1c] hover:bg-[#cce600] md:hidden"
+          className="rounded-lg p-2 text-[#292f1c] hover:bg-[#cce600] lg:hidden"
           aria-label="Toggle navigation"
         >
           {menuOpen ? <X size={25} /> : <Menu size={25} />}
         </button>
       </nav>
 
-      {/* Mobile Navigation */}
       {menuOpen && (
-        <div className="border-t border-[#7cab05] bg-[#bfff00] px-5 py-5 md:hidden">
+        <div className="border-t border-[#7cab05] bg-[#bfff00] px-5 py-5 lg:hidden">
           <div className="flex flex-col gap-5">
             {navLinks.map((link) => (
               <Link

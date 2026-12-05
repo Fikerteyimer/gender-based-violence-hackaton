@@ -18,6 +18,26 @@ import { useRouter } from "next/navigation";
 
 type RecordingType = "audio" | "video";
 
+type EmergencyReport = {
+  id: string;
+  type: "Ongoing Incident";
+  date: string;
+  timestamp: string;
+  location: {
+    latitude: number;
+    longitude: number;
+    accuracy: number;
+  } | null;
+  description: string;
+  needs: string[];
+  recordingIncluded: boolean;
+  recordingType: RecordingType | null;
+  locationConsent: boolean;
+  recordingConsent: boolean;
+  submitConsent: boolean;
+  status: "Urgent";
+};
+
 export default function EmergencyForm() {
   const router = useRouter();
 
@@ -42,6 +62,7 @@ export default function EmergencyForm() {
   const [locationConsent, setLocationConsent] = useState(false);
   const [submitConsent, setSubmitConsent] = useState(false);
   const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -173,7 +194,7 @@ export default function EmergencyForm() {
     setMessage("");
   };
 
-  // SUBMIT EMERGENCY REQUEST
+  // SUBMIT EMERGENCY REPORT
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -182,12 +203,72 @@ export default function EmergencyForm() {
       return;
     }
 
-    // Backend integration will be added here.
-    // The recording, location and description will be sent to the server.
+    if (isRecording) {
+      setMessage("Please stop your recording before submitting.");
+      return;
+    }
 
-    setMessage(
-      "Your emergency request interface is ready. Backend submission and admin notifications are not connected yet."
-    );
+    setIsSubmitting(true);
+    setMessage("");
+
+    try {
+      const newReport: EmergencyReport = {
+        id: `TSM-${Date.now()}`,
+        type: "Ongoing Incident",
+        date: new Date().toLocaleString(),
+        timestamp: new Date().toISOString(),
+
+        location: locationConsent ? location : null,
+
+        description,
+
+        needs: ["Emergency", "Medical"],
+
+        recordingIncluded: !!recording,
+        recordingType: recording ? recordingType : null,
+
+        locationConsent,
+        recordingConsent,
+        submitConsent,
+
+        status: "Urgent",
+      };
+
+      const storedReports = localStorage.getItem("tsema_reports");
+
+      const existingReports: EmergencyReport[] = storedReports
+        ? JSON.parse(storedReports)
+        : [];
+
+      existingReports.push(newReport);
+
+      localStorage.setItem(
+        "tsema_reports",
+        JSON.stringify(existingReports)
+      );
+
+      // Notify other open browser tabs.
+      window.dispatchEvent(new Event("tsema-reports-updated"));
+
+      setMessage(
+        `Your emergency report has been submitted successfully. Reference: ${newReport.id}`
+      );
+
+      setDescription("");
+      setLocation(null);
+      setRecording(null);
+      setRecordingUrl("");
+      setRecordingConsent(false);
+      setLocationConsent(false);
+      setSubmitConsent(false);
+      chunksRef.current = [];
+    } catch {
+      setMessage(
+        "We could not save your report. Please try again when it is safe."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -492,11 +573,13 @@ export default function EmergencyForm() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={!submitConsent || isRecording}
+            disabled={!submitConsent || isRecording || isSubmitting}
             className="flex w-full items-center justify-center gap-3 rounded-xl bg-red-600 py-5 text-lg font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Siren size={23} />
-            Request emergency assistance
+            {isSubmitting
+              ? "Submitting..."
+              : "Request emergency assistance"}
           </button>
 
           {message && (
