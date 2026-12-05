@@ -99,6 +99,19 @@ function getResponseArray(data: unknown): ApiRecord[] {
   return [];
 }
 
+// Format dates consistently after the browser receives API data.
+function formatDate(value: unknown): string {
+  if (!value) return "Date unavailable";
+
+  const parsedDate = new Date(String(value));
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date unavailable";
+  }
+
+  return parsedDate.toLocaleString();
+}
+
 function normalizeCase(item: ApiRecord): Case {
   const gps = asRecord(item.gpsCoordinates);
   const location = asRecord(item.location);
@@ -120,8 +133,6 @@ function normalizeCase(item: ApiRecord): Case {
     item.type || item.incidentType
   ).toLowerCase();
 
-  // Use explicit type if returned by the backend.
-  // Otherwise, use urgency as the fallback.
   const isOngoing = rawType.includes("past")
     ? false
     : rawType.includes("ongoing") || rawType.includes("emergency")
@@ -156,20 +167,11 @@ function normalizeCase(item: ApiRecord): Case {
     item.timestamp ||
     item.date;
 
-  const parsedDate = dateValue
-    ? new Date(String(dateValue))
-    : null;
-
-  const date =
-    parsedDate && !Number.isNaN(parsedDate.getTime())
-      ? parsedDate.toLocaleString()
-      : "Date unavailable";
-
   return {
     id,
     caseCode,
     type: isOngoing ? "Ongoing Incident" : "Past Incident",
-    date,
+    date: formatDate(dateValue),
     location: getString(
       item.locationText || item.address || item.region,
       "Location not provided"
