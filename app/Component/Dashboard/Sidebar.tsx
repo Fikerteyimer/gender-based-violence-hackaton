@@ -90,26 +90,6 @@ export default function Sidebar() {
           </nav>
         </div>
 
-        
-
-        <div>
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-            Management
-          </p>
-
-          <Link
-            href="/admin/users"
-            className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-              pathname === "/admin/users"
-                ? "bg-[#EEF3E5] text-[#536D0D]"
-                : "text-gray-600 hover:bg-[#F5F8F1] hover:text-[#536D0D]"
-            }`}
-          >
-            <Users size={19} />
-            Admin Management
-          </Link>
-        </div>
-
       </div>
 
       {/* Bottom */}
