@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import type { FormEvent, ChangeEvent } from "react";
 import {
   ArrowLeft,
   FileText,
@@ -66,7 +67,7 @@ export default function PastIncidentForm() {
     "w-full rounded-xl border border-[#b99ac3] bg-[#fdfaff] p-3 text-[#29202a] placeholder:text-gray-500 outline-none transition focus:border-[#80518e] focus:ring-2 focus:ring-[#80518e]/20";
 
   // Handle evidence selection
-  const handleFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
 
     setFiles((prev) => [...prev, ...selectedFiles]);
@@ -128,16 +129,16 @@ export default function PastIncidentForm() {
     }
 
     if (!anonymous && !contact.trim()) {
-      setError("Please enter your contact number or choose anonymous reporting.");
+      setError(
+        "Please enter your contact number or choose anonymous reporting."
+      );
       return;
     }
 
-    // Convert frontend support selections to backend values.
     const backendNeeds = support.map(
       (item) => NEED_MAP[item] || "protection"
     );
 
-    // Construct report payload using backend field names.
     const payload = {
       needs: backendNeeds,
       region,
@@ -205,7 +206,7 @@ export default function PastIncidentForm() {
       setCaseCode(generatedCode);
       setSuccess(true);
 
-      // Clear sensitive PIN from component state after submission.
+      // Clear sensitive PIN from component state
       setPin("");
 
       window.scrollTo({
@@ -230,7 +231,9 @@ export default function PastIncidentForm() {
     try {
       await navigator.clipboard.writeText(caseCode);
     } catch {
-      setError("Could not copy the case code. Please write it down manually.");
+      setError(
+        "Could not copy the case code. Please write it down manually."
+      );
     }
   };
 
@@ -341,7 +344,6 @@ export default function PastIncidentForm() {
                   type="date"
                   value={incidentDate}
                   onChange={(e) => setIncidentDate(e.target.value)}
-                  max={new Date().toISOString().split("T")[0]}
                   className={inputStyle}
                 />
               </div>
