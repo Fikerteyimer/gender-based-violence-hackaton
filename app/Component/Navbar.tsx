@@ -16,7 +16,6 @@ import tsema from "../../app/tsema.jpg";
 const navLinks = [
   { name: "Home", href: "/" },
   { name: "Report", href: "/report" },
-  { name: "Find Support", href: "/support" },
   { name: "Know Your Rights", href: "/rights" },
   { name: "Apply as a Help Provider", href: "/apply" },
 ];

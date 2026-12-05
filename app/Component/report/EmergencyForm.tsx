@@ -13,30 +13,20 @@ import {
   Trash2,
   ShieldCheck,
   AlertTriangle,
+  Loader2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+const API_URL =
+  "https://gbv-backend-5x51.onrender.com/api/v1";
+
 type RecordingType = "audio" | "video";
 
-type EmergencyReport = {
-  id: string;
-  type: "Ongoing Incident";
-  date: string;
-  timestamp: string;
-  location: {
-    latitude: number;
-    longitude: number;
-    accuracy: number;
-  } | null;
-  description: string;
-  needs: string[];
-  recordingIncluded: boolean;
-  recordingType: RecordingType | null;
-  locationConsent: boolean;
-  recordingConsent: boolean;
-  submitConsent: boolean;
-  status: "Urgent";
-};
+const NEED_OPTIONS = [
+  { value: "medical", label: "Medical assistance" },
+  { value: "legal", label: "Legal assistance" },
+  { value: "psychological", label: "Psychological support" },
+];
 
 export default function EmergencyForm() {
   const router = useRouter();
@@ -57,11 +47,27 @@ export default function EmergencyForm() {
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationError, setLocationError] = useState("");
 
+  // Backend report fields
   const [description, setDescription] = useState("");
+  const [contact, setContact] = useState("");
+  const [pin, setPin] = useState("");
+  const [region, setRegion] = useState("addis-ababa");
+  const [language, setLanguage] = useState("am");
+  const [violenceType, setViolenceType] = useState("Physical violence");
+  const [incidentDate, setIncidentDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+  const [locationText, setLocationText] = useState("");
+
+  const [needs, setNeeds] = useState<string[]>(["medical"]);
+
   const [recordingConsent, setRecordingConsent] = useState(false);
   const [locationConsent, setLocationConsent] = useState(false);
+  const [contactAllowed, setContactAllowed] = useState(false);
   const [submitConsent, setSubmitConsent] = useState(false);
+
   const [message, setMessage] = useState("");
+  const [caseCode, setCaseCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -80,6 +86,15 @@ export default function EmergencyForm() {
 
   const inputStyle =
     "w-full rounded-xl border border-[#d9a3a3] bg-[#fffafa] p-4 text-[#29202a] placeholder:text-gray-500 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20";
+
+  // SELECT SUPPORT NEEDS
+  const toggleNeed = (value: string) => {
+    setNeeds((previous) =>
+      previous.includes(value)
+        ? previous.filter((item) => item !== value)
+        : [...previous, value]
+    );
+  };
 
   // GET LOCATION
   const shareLocation = () => {
@@ -191,15 +206,32 @@ export default function EmergencyForm() {
     setRecording(null);
     setRecordingUrl("");
     chunksRef.current = [];
-    setMessage("");
   };
 
-  // SUBMIT EMERGENCY REPORT
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  // SUBMIT REPORT TO BACKEND DATABASE
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    setMessage("");
+    setCaseCode("");
 
     if (!submitConsent) {
       setMessage("Please provide consent before submitting.");
+      return;
+    }
+
+    if (!contact.trim()) {
+      setMessage("Please enter your contact number.");
+      return;
+    }
+
+    if (!/^\d{4}$/.test(pin)) {
+      setMessage("Your security PIN must contain exactly 4 digits.");
+      return;
+    }
+
+    if (needs.length === 0) {
+      setMessage("Please select at least one support need.");
       return;
     }
 
@@ -209,62 +241,89 @@ export default function EmergencyForm() {
     }
 
     setIsSubmitting(true);
-    setMessage("");
 
     try {
-      const newReport: EmergencyReport = {
-        id: `TSM-${Date.now()}`,
-        type: "Ongoing Incident",
-        date: new Date().toLocaleString(),
-        timestamp: new Date().toISOString(),
-
-        location: locationConsent ? location : null,
-
-        description,
-
-        needs: ["Emergency", "Medical"],
-
-        recordingIncluded: !!recording,
-        recordingType: recording ? recordingType : null,
-
-        locationConsent,
-        recordingConsent,
-        submitConsent,
-
-        status: "Urgent",
+      const reportData = {
+        needs,
+        region,
+        language,
+        urgency: "urgent",
+        details: description,
+        contact: contact.trim(),
+        violenceType,
+        incidentDate,
+        locationText,
+        gpsCoordinates: location
+          ? {
+              lat: location.latitude,
+              lng: location.longitude,
+            }
+          : undefined,
+        consent: {
+          shareWithServices: submitConsent,
+          contactAllowed,
+        },
+        pin,
       };
 
-      const storedReports = localStorage.getItem("tsema_reports");
+      const response = await fetch(`${API_URL}/reports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(reportData),
+      });
 
-      const existingReports: EmergencyReport[] = storedReports
-        ? JSON.parse(storedReports)
-        : [];
+      const result = await response.json().catch(() => ({}));
 
-      existingReports.push(newReport);
+      if (!response.ok) {
+        throw new Error(
+          result.message ||
+            result.error ||
+            "Unable to submit your emergency report."
+        );
+      }
 
-      localStorage.setItem(
-        "tsema_reports",
-        JSON.stringify(existingReports)
-      );
+      // Read the reference returned by the backend.
+      const returnedCaseCode =
+        result.caseCode ||
+        result.data?.caseCode ||
+        result.report?.caseCode ||
+        result.data?.report?.caseCode;
 
-      // Notify other open browser tabs.
-      window.dispatchEvent(new Event("tsema-reports-updated"));
+      setCaseCode(returnedCaseCode || "");
 
       setMessage(
-        `Your emergency report has been submitted successfully. Reference: ${newReport.id}`
+        result.message ||
+          "Your emergency report has been submitted successfully."
       );
 
+      // Reset form after successful database submission.
       setDescription("");
+      setContact("");
+      setPin("");
       setLocation(null);
+      setLocationText("");
+      setNeeds(["medical"]);
+      setIncidentDate(new Date().toISOString().split("T")[0]);
       setRecording(null);
-      setRecordingUrl("");
+
+      if (recordingUrl) {
+        URL.revokeObjectURL(recordingUrl);
+        setRecordingUrl("");
+      }
+
       setRecordingConsent(false);
       setLocationConsent(false);
+      setContactAllowed(false);
       setSubmitConsent(false);
       chunksRef.current = [];
-    } catch {
+
+    } catch (error) {
       setMessage(
-        "We could not save your report. Please try again when it is safe."
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
       );
     } finally {
       setIsSubmitting(false);
@@ -275,17 +334,15 @@ export default function EmergencyForm() {
     <section className="min-h-screen bg-[#fffaf9] px-5 py-10 md:px-6">
       <div className="mx-auto max-w-3xl">
 
-        {/* Back */}
         <button
           type="button"
           onClick={() => router.back()}
-          className="mb-8 flex items-center gap-2 text-sm text-gray-600 transition hover:text-red-600"
+          className="mb-8 flex items-center gap-2 text-sm text-gray-600 hover:text-red-600"
         >
           <ArrowLeft size={18} />
           Back
         </button>
 
-        {/* Header */}
         <div className="mb-8">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-600">
             <Siren size={18} />
@@ -297,13 +354,12 @@ export default function EmergencyForm() {
           </h1>
 
           <p className="leading-7 text-gray-600">
-            If you are experiencing violence right now, you can
-            request assistance, share your location and send a
-            recording if it is safe to do so.
+            If you are experiencing violence right now, request
+            assistance and share the information necessary to
+            connect you with support.
           </p>
         </div>
 
-        {/* Safety Notice */}
         <div className="mb-8 flex gap-3 rounded-xl border border-red-200 bg-[#fff1f1] p-5">
           <AlertTriangle className="mt-1 shrink-0 text-red-600" size={22} />
 
@@ -320,27 +376,185 @@ export default function EmergencyForm() {
 
         <form onSubmit={handleSubmit} className="space-y-7">
 
-          {/* Emergency Description */}
+          {/* INCIDENT DETAILS */}
           <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
-            <h2 className="mb-2 text-xl font-bold text-[#29202a]">
+            <h2 className="mb-5 text-xl font-bold text-[#29202a]">
               01. What is happening?
             </h2>
 
-            <p className="mb-5 text-sm text-gray-600">
-              Briefly explain the situation. You can leave this blank
-              if you cannot safely type.
-            </p>
+            <div className="space-y-5">
 
-            <textarea
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what is happening..."
-              className={`${inputStyle} resize-y`}
-            />
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Type of violence
+                </label>
+
+                <select
+                  value={violenceType}
+                  onChange={(e) => setViolenceType(e.target.value)}
+                  className={inputStyle}
+                >
+                  <option>Physical violence</option>
+                  <option>Sexual violence</option>
+                  <option>Emotional violence</option>
+                  <option>Psychological violence</option>
+                  <option>Economic violence</option>
+                  <option>Domestic violence</option>
+                  <option>Online harassment</option>
+                  <option>Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Incident date
+                </label>
+
+                <input
+                  type="date"
+                  value={incidentDate}
+                  max={new Date().toISOString().split("T")[0]}
+                  onChange={(e) => setIncidentDate(e.target.value)}
+                  required
+                  className={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Describe what is happening
+                </label>
+
+                <textarea
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe your situation..."
+                  className={`${inputStyle} resize-y`}
+                />
+              </div>
+            </div>
           </div>
 
-          {/* Location */}
+          {/* SUPPORT NEEDS */}
+          <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
+            <h2 className="mb-2 text-xl font-bold text-[#29202a]">
+              02. What support do you need?
+            </h2>
+
+            <p className="mb-5 text-sm text-gray-600">
+              Select all the services you need.
+            </p>
+
+            <div className="space-y-3">
+              {NEED_OPTIONS.map((need) => (
+                <label
+                  key={need.value}
+                  className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4"
+                >
+                  <input
+                    type="checkbox"
+                    checked={needs.includes(need.value)}
+                    onChange={() => toggleNeed(need.value)}
+                    className="h-4 w-4 accent-red-600"
+                  />
+
+                  <span className="text-sm font-medium">
+                    {need.label}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* CONTACT AND REGION */}
+          <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
+            <h2 className="mb-5 text-xl font-bold text-[#29202a]">
+              03. Contact and location details
+            </h2>
+
+            <div className="space-y-5">
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Contact number
+                </label>
+
+                <input
+                  type="tel"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  placeholder="e.g. 0911223344"
+                  required
+                  className={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Region
+                </label>
+
+                <select
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className={inputStyle}
+                >
+                  <option value="addis-ababa">Addis Ababa</option>
+                  <option value="afar">Afar</option>
+                  <option value="amhara">Amhara</option>
+                  <option value="oromia">Oromia</option>
+                  <option value="sidama">Sidama</option>
+                  <option value="somali">Somali</option>
+                  <option value="tigray">Tigray</option>
+                  <option value="south-ethiopia">South Ethiopia</option>
+                  <option value="central-ethiopia">Central Ethiopia</option>
+                  <option value="south-west-ethiopia">
+                    South West Ethiopia
+                  </option>
+                  <option value="harari">Harari</option>
+                  <option value="dire-dawa">Dire Dawa</option>
+                  <option value="benishangul-gumuz">
+                    Benishangul-Gumuz
+                  </option>
+                  <option value="gambela">Gambela</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Preferred language
+                </label>
+
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className={inputStyle}
+                >
+                  <option value="am">Amharic</option>
+                  <option value="en">English</option>
+                  <option value="om">Afan Oromo</option>
+                  <option value="ti">Tigrinya</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold">
+                  Location description
+                </label>
+
+                <input
+                  type="text"
+                  value={locationText}
+                  onChange={(e) => setLocationText(e.target.value)}
+                  placeholder="e.g. Bole, near the airport"
+                  className={inputStyle}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* GPS LOCATION */}
           <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
             <div className="mb-5 flex items-center gap-3">
               <div className="rounded-xl bg-red-50 p-3 text-red-600">
@@ -349,15 +563,16 @@ export default function EmergencyForm() {
 
               <div>
                 <h2 className="text-xl font-bold text-[#29202a]">
-                  02. Share your location
+                  04. Share your GPS location
                 </h2>
+
                 <p className="text-sm text-gray-600">
-                  Help the response team understand where you are.
+                  Help emergency responders locate you.
                 </p>
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4 transition hover:border-red-300">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4">
               <input
                 type="checkbox"
                 checked={locationConsent}
@@ -369,9 +584,8 @@ export default function EmergencyForm() {
                 className="mt-1 h-4 w-4 accent-red-600"
               />
 
-              <span className="text-sm leading-6 text-[#29202a]">
-                I agree to share my current device location with the
-                authorized emergency response team.
+              <span className="text-sm leading-6">
+                I agree to share my current device location.
               </span>
             </label>
 
@@ -379,9 +593,14 @@ export default function EmergencyForm() {
               type="button"
               onClick={shareLocation}
               disabled={!locationConsent || locationLoading}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-[#fffafa] py-3 font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-[#fffafa] py-3 font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
             >
-              <Navigation size={18} />
+              {locationLoading ? (
+                <Loader2 className="animate-spin" size={18} />
+              ) : (
+                <Navigation size={18} />
+              )}
+
               {locationLoading
                 ? "Getting location..."
                 : "Get my current location"}
@@ -390,16 +609,17 @@ export default function EmergencyForm() {
             {location && (
               <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
                 <p className="font-semibold">
-                  <MapPin size={16} className="mr-1 inline" />
                   Location captured
                 </p>
 
                 <p className="mt-2">
                   Latitude: {location.latitude.toFixed(6)}
                 </p>
+
                 <p>
                   Longitude: {location.longitude.toFixed(6)}
                 </p>
+
                 <p>
                   Accuracy: approximately {Math.round(location.accuracy)} metres
                 </p>
@@ -411,14 +631,9 @@ export default function EmergencyForm() {
                 {locationError}
               </p>
             )}
-
-            <p className="mt-3 text-xs leading-5 text-gray-500">
-              This captures your location once. Continuous live location
-              sharing will require a separate backend feature.
-            </p>
           </div>
 
-          {/* Recording */}
+          {/* RECORDING */}
           <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
             <div className="mb-5 flex items-center gap-3">
               <div className="rounded-xl bg-red-50 p-3 text-red-600">
@@ -427,8 +642,9 @@ export default function EmergencyForm() {
 
               <div>
                 <h2 className="text-xl font-bold text-[#29202a]">
-                  03. Record evidence
+                  05. Record evidence
                 </h2>
+
                 <p className="text-sm text-gray-600">
                   Optional audio or video recording.
                 </p>
@@ -440,10 +656,10 @@ export default function EmergencyForm() {
                 type="button"
                 disabled={isRecording || !!recording}
                 onClick={() => setRecordingType("audio")}
-                className={`flex items-center justify-center gap-2 rounded-xl border p-4 font-medium transition ${
+                className={`flex items-center justify-center gap-2 rounded-xl border p-4 font-medium ${
                   recordingType === "audio"
                     ? "border-red-400 bg-[#fff1f1] text-red-600"
-                    : "border-[#e5caca] bg-[#fffafa] text-gray-700 hover:border-red-300"
+                    : "border-[#e5caca] text-gray-700"
                 }`}
               >
                 <Mic size={19} />
@@ -454,10 +670,10 @@ export default function EmergencyForm() {
                 type="button"
                 disabled={isRecording || !!recording}
                 onClick={() => setRecordingType("video")}
-                className={`flex items-center justify-center gap-2 rounded-xl border p-4 font-medium transition ${
+                className={`flex items-center justify-center gap-2 rounded-xl border p-4 font-medium ${
                   recordingType === "video"
                     ? "border-red-400 bg-[#fff1f1] text-red-600"
-                    : "border-[#e5caca] bg-[#fffafa] text-gray-700 hover:border-red-300"
+                    : "border-[#e5caca] text-gray-700"
                 }`}
               >
                 <Video size={19} />
@@ -473,7 +689,7 @@ export default function EmergencyForm() {
                 className="mt-1 h-4 w-4 accent-red-600"
               />
 
-              <span className="text-sm leading-6 text-[#29202a]">
+              <span className="text-sm leading-6">
                 I understand that my microphone
                 {recordingType === "video" ? " and camera" : ""}
                 will be accessed to create a recording, and I choose
@@ -485,9 +701,9 @@ export default function EmergencyForm() {
               <button
                 type="button"
                 onClick={isRecording ? stopRecording : startRecording}
-                className={`flex w-full items-center justify-center gap-3 rounded-xl py-4 font-semibold text-white transition ${
+                className={`flex w-full items-center justify-center gap-3 rounded-xl py-4 font-semibold text-white ${
                   isRecording
-                    ? "bg-gray-800 hover:bg-gray-900"
+                    ? "bg-gray-800"
                     : "bg-red-600 hover:bg-red-700"
                 }`}
               >
@@ -512,7 +728,7 @@ export default function EmergencyForm() {
             {recording && (
               <div className="space-y-4 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4">
                 <p className="font-semibold text-green-700">
-                  Recording completed
+                  Recording completed (local preview only)
                 </p>
 
                 {recordingType === "audio" ? (
@@ -529,7 +745,7 @@ export default function EmergencyForm() {
                 <button
                   type="button"
                   onClick={deleteRecording}
-                  className="flex items-center gap-2 text-sm font-medium text-red-600 transition hover:text-red-800"
+                  className="flex items-center gap-2 text-sm font-medium text-red-600"
                 >
                   <Trash2 size={17} />
                   Delete recording
@@ -538,21 +754,56 @@ export default function EmergencyForm() {
             )}
           </div>
 
-          {/* Consent */}
+          {/* SECURITY PIN */}
+          <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
+            <h2 className="mb-2 text-xl font-bold text-[#29202a]">
+              06. Create your security PIN
+            </h2>
+
+            <p className="mb-5 text-sm leading-6 text-gray-600">
+              This PIN will help you securely look up or delete
+              your report later. Keep it private.
+            </p>
+
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              minLength={4}
+              pattern="[0-9]{4}"
+              value={pin}
+              onChange={(e) =>
+                setPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
+              placeholder="Enter 4-digit PIN"
+              required
+              className={inputStyle}
+            />
+          </div>
+
+          {/* CONSENT */}
           <div className="rounded-2xl border border-[#efdada] bg-white p-6 shadow-sm md:p-8">
             <div className="mb-4 flex items-center gap-2 text-red-600">
               <ShieldCheck size={22} />
+
               <h2 className="text-xl font-bold text-[#29202a]">
-                04. Privacy and consent
+                07. Privacy and consent
               </h2>
             </div>
 
-            <p className="mb-5 text-sm leading-6 text-gray-700">
-              Your report and any recording or location you choose
-              to provide contain sensitive information. They should
-              only be accessible to authorized emergency response
-              personnel for handling your request.
-            </p>
+            <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4">
+              <input
+                type="checkbox"
+                checked={contactAllowed}
+                onChange={(e) => setContactAllowed(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-red-600"
+              />
+
+              <span className="text-sm leading-6">
+                I allow authorized responders to contact me using
+                the contact information I provided.
+              </span>
+            </label>
 
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#e5caca] bg-[#fffafa] p-4">
               <input
@@ -563,37 +814,61 @@ export default function EmergencyForm() {
                 className="mt-1 h-4 w-4 accent-red-600"
               />
 
-              <span className="text-sm leading-6 text-[#29202a]">
-                I consent to submitting my emergency request and
-                sharing the information I have chosen to provide.
+              <span className="text-sm leading-6">
+                I consent to submitting this report and sharing
+                the information I have chosen with authorized
+                support services.
               </span>
             </label>
           </div>
 
-          {/* Submit */}
+          {/* SUBMIT */}
           <button
             type="submit"
             disabled={!submitConsent || isRecording || isSubmitting}
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-red-600 py-5 text-lg font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-3 rounded-xl bg-red-600 py-5 text-lg font-bold text-white shadow-sm hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Siren size={23} />
-            {isSubmitting
-              ? "Submitting..."
-              : "Request emergency assistance"}
+            {isSubmitting ? (
+              <>
+                <Loader2 size={22} className="animate-spin" />
+                Submitting report...
+              </>
+            ) : (
+              <>
+                <Siren size={23} />
+                Request emergency assistance
+              </>
+            )}
           </button>
 
           {message && (
-            <p
+            <div
               role="status"
               className="rounded-xl border border-red-200 bg-[#fff1f1] p-4 text-center text-sm leading-6 text-red-700"
             >
               {message}
-            </p>
+
+              {caseCode && (
+                <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">
+                  <p className="font-semibold">
+                    Your report reference
+                  </p>
+
+                  <p className="mt-2 text-xl font-bold">
+                    {caseCode}
+                  </p>
+
+                  <p className="mt-2 text-xs">
+                    Keep this reference and your PIN safe.
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
           <p className="text-center text-xs leading-5 text-gray-500">
             You can request assistance without recording or sharing
-            your location. Your safety comes first.
+            your GPS location. Your safety comes first.
           </p>
 
         </form>

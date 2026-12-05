@@ -38,6 +38,69 @@ const emptyForm = {
   longitude: "",
 };
 
+function getErrorMessage(data: any, status: number) {
+  if (typeof data?.message === "string") return data.message;
+  if (typeof data?.error === "string") return data.error;
+  if (typeof data?.error?.message === "string") return data.error.message;
+
+  if (Array.isArray(data?.errors)) {
+    return data.errors
+      .map((item: any) =>
+        typeof item === "string"
+          ? item
+          : item.message || item.msg || JSON.stringify(item)
+      )
+      .join(", ");
+  }
+
+  return `Request failed (${status}). Check the backend response.`;
+}
+
+async function readResponse(response: Response) {
+  const text = await response.text();
+
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return { message: text };
+  }
+}
+
+function normalizeService(item: any): Service {
+  const rawName = item.name;
+
+  const rawCategory =
+    item.types?.[0] || item.category || item.type || "medical";
+
+  const category = String(rawCategory).toLowerCase();
+
+  return {
+    id: String(item._id || item.id || ""),
+    name:
+      typeof rawName === "string"
+        ? rawName
+        : rawName?.en || rawName?.am || "Unnamed service",
+    category:
+      category === "legal" || category === "psychological"
+        ? category
+        : "medical",
+    region: item.region || "",
+    address: item.address || "",
+    phone: item.phone || "",
+  };
+}
+
+function extractServices(data: any): any[] {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.services)) return data.services;
+  if (Array.isArray(data.data)) return data.data;
+  if (Array.isArray(data.data?.services)) return data.data.services;
+  if (Array.isArray(data.results)) return data.results;
+  if (Array.isArray(data.items)) return data.items;
+
+  return [];
+}
+
 export default function ServiceManagement() {
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,25 +115,6 @@ export default function ServiceManagement() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Convert backend service data into frontend format.
-  function normalizeService(item: any): Service {
-    const rawName = item.name;
-
-    return {
-      id: String(item._id || item.id || ""),
-      name:
-        typeof rawName === "string"
-          ? rawName
-          : rawName?.en || rawName?.am || "Unnamed service",
-      category:
-        item.types?.[0] || item.category || item.type || "medical",
-      region: item.region || "",
-      address: item.address || "",
-      phone: item.phone || "",
-    };
-  }
-
-  // GET: Load services.
   async function fetchServices() {
     try {
       setLoading(true);
@@ -78,52 +122,22 @@ export default function ServiceManagement() {
 
       const response = await fetch(`${API_URL}/services`, {
         method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
         cache: "no-store",
       });
 
-      const responseText = await response.text();
-
-      let data: any = {};
-
-      try {
-        data = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        data = { message: responseText };
-      }
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(
-          typeof data.message === "string"
-            ? data.message
-            : typeof data.error === "string"
-              ? data.error
-              : `Could not load services (${response.status}).`
-        );
+        throw new Error(getErrorMessage(data, response.status));
       }
 
-      const serviceList = Array.isArray(data)
-        ? data
-        : Array.isArray(data.services)
-          ? data.services
-          : Array.isArray(data.data)
-            ? data.data
-            : Array.isArray(data.data?.services)
-              ? data.data.services
-              : Array.isArray(data.results)
-                ? data.results
-                : [];
-
-      setServices(serviceList.map(normalizeService));
+      setServices(extractServices(data).map(normalizeService));
     } catch (err) {
       console.error("FETCH SERVICES ERROR:", err);
-
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while loading services."
+          : "Could not load services."
       );
     } finally {
       setLoading(false);
@@ -134,7 +148,6 @@ export default function ServiceManagement() {
     fetchServices();
   }, []);
 
-  // Update form fields.
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) {
@@ -146,7 +159,6 @@ export default function ServiceManagement() {
     }));
   }
 
-  // POST: Register a new service.
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
@@ -157,7 +169,9 @@ export default function ServiceManagement() {
       !formData.name.trim() ||
       !formData.region.trim() ||
       !formData.address.trim() ||
-      !formData.phone.trim()
+      !formData.phone.trim() ||
+      !formData.latitude.trim() ||
+      !formData.longitude.trim()
     ) {
       setError("Please complete all required fields.");
       return;
@@ -167,8 +181,6 @@ export default function ServiceManagement() {
     const longitude = Number(formData.longitude);
 
     if (
-      formData.latitude.trim() === "" ||
-      formData.longitude.trim() === "" ||
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
       latitude < -90 ||
@@ -176,10 +188,11 @@ export default function ServiceManagement() {
       longitude < -180 ||
       longitude > 180
     ) {
-      setError("Please enter valid latitude and longitude coordinates.");
+      setError("Please enter valid latitude and longitude values.");
       return;
     }
 
+    // Use the same token key used by your current admin login.
     const token = localStorage.getItem("tsema_token");
 
     if (!token) {
@@ -187,10 +200,9 @@ export default function ServiceManagement() {
       return;
     }
 
+    // Send the organization name as a string.
     const payload = {
-      name: {
-        en: formData.name.trim(),
-      },
+      name: formData.name.trim(),
       types: [formData.category],
       region: formData.region.trim(),
       address: formData.address.trim(),
@@ -215,51 +227,13 @@ export default function ServiceManagement() {
         body: JSON.stringify(payload),
       });
 
-      const responseText = await response.text();
+      const data = await readResponse(response);
 
-      let data: any = {};
-
-      try {
-        data = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        data = { message: responseText };
-      }
-
-      // Show the complete backend response.
-      console.log(
-        "SERVICE REGISTRATION STATUS:",
-        response.status
-      );
-
-      console.log(
-        "SERVICE REGISTRATION RESPONSE:",
-        JSON.stringify(data, null, 2)
-      );
+      console.log("SERVICE REGISTRATION STATUS:", response.status);
+      console.log("SERVICE REGISTRATION RESPONSE:", data);
 
       if (!response.ok) {
-        const errorMessage =
-          typeof data.message === "string"
-            ? data.message
-            : typeof data.error === "string"
-              ? data.error
-              : typeof data.error?.message === "string"
-                ? data.error.message
-                : Array.isArray(data.errors)
-                  ? data.errors
-                      .map((item: any) =>
-                        typeof item === "string"
-                          ? item
-                          : item.message ||
-                            item.msg ||
-                            JSON.stringify(item)
-                      )
-                      .join(", ")
-                  : JSON.stringify(data);
-
-        throw new Error(
-          errorMessage ||
-            `Service registration failed (${response.status}).`
-        );
+        throw new Error(getErrorMessage(data, response.status));
       }
 
       setSuccess("Service registered successfully!");
@@ -273,14 +247,13 @@ export default function ServiceManagement() {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while registering the service."
+          : "Service registration failed."
       );
     } finally {
       setSubmitting(false);
     }
   }
 
-  // Search and category filtering.
   const filteredServices = services.filter((service) => {
     const matchesSearch = [
       service.name,
@@ -301,7 +274,6 @@ export default function ServiceManagement() {
 
   return (
     <div className="space-y-6">
-      {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-[#24352B]">
@@ -325,7 +297,6 @@ export default function ServiceManagement() {
         </button>
       </div>
 
-      {/* Messages */}
       {error && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p className="break-words">{error}</p>
@@ -344,50 +315,44 @@ export default function ServiceManagement() {
         </div>
       )}
 
-      {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">Total Services</p>
-            <Building2 className="text-[#315B42]" size={21} />
+        {[
+          {
+            label: "Total Services",
+            count: services.length,
+            icon: <Building2 className="text-[#315B42]" size={21} />,
+          },
+          {
+            label: "Medical",
+            count: services.filter((s) => s.category === "medical").length,
+            icon: <span className="text-xl">🏥</span>,
+          },
+          {
+            label: "Legal",
+            count: services.filter((s) => s.category === "legal").length,
+            icon: <span className="text-xl">⚖️</span>,
+          },
+          {
+            label: "Psychological",
+            count: services.filter((s) => s.category === "psychological").length,
+            icon: <span className="text-xl">🧠</span>,
+          },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-gray-500">{stat.label}</p>
+              {stat.icon}
+            </div>
+            <h2 className="mt-3 text-3xl font-bold text-[#24352B]">
+              {stat.count}
+            </h2>
           </div>
-          <h2 className="mt-3 text-3xl font-bold text-[#24352B]">
-            {services.length}
-          </h2>
-        </div>
-
-        <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">Medical</p>
-            <span className="text-xl">🏥</span>
-          </div>
-          <h2 className="mt-3 text-3xl font-bold text-[#24352B]">
-            {services.filter((s) => s.category === "medical").length}
-          </h2>
-        </div>
-
-        <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">Legal</p>
-            <span className="text-xl">⚖️</span>
-          </div>
-          <h2 className="mt-3 text-3xl font-bold text-[#24352B]">
-            {services.filter((s) => s.category === "legal").length}
-          </h2>
-        </div>
-
-        <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">Psychological</p>
-            <span className="text-xl">🧠</span>
-          </div>
-          <h2 className="mt-3 text-3xl font-bold text-[#24352B]">
-            {services.filter((s) => s.category === "psychological").length}
-          </h2>
-        </div>
+        ))}
       </div>
 
-      {/* Add service form */}
       {showForm && (
         <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
           <div className="mb-6 flex items-center justify-between">
@@ -440,9 +405,7 @@ export default function ServiceManagement() {
                 >
                   <option value="medical">Medical Support</option>
                   <option value="legal">Legal Support</option>
-                  <option value="psychological">
-                    Psychological Support
-                  </option>
+                  <option value="psychological">Psychological Support</option>
                 </select>
               </div>
 
@@ -561,7 +524,6 @@ export default function ServiceManagement() {
         </div>
       )}
 
-      {/* Search and filters */}
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm md:flex-row">
         <div className="relative flex-1">
           <Search
@@ -595,7 +557,6 @@ export default function ServiceManagement() {
         </div>
       </div>
 
-      {/* Services list */}
       <div className="rounded-xl border border-gray-100 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-gray-100 p-5">
           <div>
@@ -623,10 +584,7 @@ export default function ServiceManagement() {
           </div>
         ) : filteredServices.length === 0 ? (
           <div className="p-12 text-center">
-            <Building2
-              size={35}
-              className="mx-auto mb-3 text-gray-300"
-            />
+            <Building2 size={35} className="mx-auto mb-3 text-gray-300" />
             <h3 className="font-semibold text-gray-700">
               No services found
             </h3>
