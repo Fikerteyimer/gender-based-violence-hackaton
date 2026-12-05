@@ -394,7 +394,7 @@ export default function ProviderRegister() {
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-400">
-          © {new Date().getFullYear()} #tsema. All rights reserved.
+          
         </p>
 
       </div>
