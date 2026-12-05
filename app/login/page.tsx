@@ -60,7 +60,7 @@ export default function AdminLogin() {
         );
       }
 
-      // Extract the authentication token.
+      // Extract authentication token.
       const token =
         data.token ||
         data.accessToken ||
@@ -73,7 +73,7 @@ export default function AdminLogin() {
         );
       }
 
-      // Save token for authenticated admin requests.
+      // Save authentication token.
       localStorage.setItem("tsema_token", token);
 
       // Save user information if returned.
@@ -183,7 +183,9 @@ export default function AdminLogin() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#718D16]"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    showPassword ? "Hide password" : "Show password"
+                  }
                 >
                   {showPassword ? (
                     <EyeOff size={19} />
@@ -223,8 +225,9 @@ export default function AdminLogin() {
 
         </div>
 
+        {/* Fixed: static year prevents prerendering error */}
         <p className="mt-6 text-center text-xs text-gray-400">
-          © {new Date().getFullYear()} #tsema. All rights reserved.
+          © 2026 #tsema. All rights reserved.
         </p>
 
       </div>
