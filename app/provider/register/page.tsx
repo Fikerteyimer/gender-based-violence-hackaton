@@ -40,7 +40,13 @@ export default function ProviderRegister() {
     setError("");
     setSuccess(false);
 
-    if (!name.trim() || !email.trim() || !serviceId.trim() || !password) {
+    if (
+      !name.trim() ||
+      !email.trim() ||
+      !serviceId.trim() ||
+      !password ||
+      !confirmPassword
+    ) {
       setError("Please complete all fields.");
       return;
     }
@@ -55,7 +61,6 @@ export default function ProviderRegister() {
       return;
     }
 
-    // Get the authenticated backend admin token.
     const token = sessionStorage.getItem("token");
 
     if (!token) {
@@ -105,6 +110,8 @@ export default function ProviderRegister() {
       setServiceId("");
       setPassword("");
       setConfirmPassword("");
+      setShowPassword(false);
+      setShowConfirm(false);
     } catch (err) {
       setError(
         err instanceof Error
@@ -120,7 +127,6 @@ export default function ProviderRegister() {
     <main className="min-h-screen bg-[#F5F8F1] px-5 py-10">
       <div className="mx-auto max-w-md">
 
-        {/* Back Link */}
         <Link
           href="/"
           className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-[#536D0D]"
@@ -129,7 +135,6 @@ export default function ProviderRegister() {
           Back to website
         </Link>
 
-        {/* Header */}
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#718D16] text-white shadow-md">
             <ShieldCheck size={34} />
@@ -144,12 +149,10 @@ export default function ProviderRegister() {
           </p>
         </div>
 
-        {/* Registration Card */}
         <div className="rounded-3xl border border-[#E8EDE4] bg-white p-8 shadow-sm">
 
           {success ? (
             <div className="py-6 text-center">
-
               <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#EEF3E5] text-[#718D16]">
                 <CheckCircle2 size={35} />
               </div>
@@ -172,7 +175,6 @@ export default function ProviderRegister() {
                 Register Another Provider
                 <ArrowRight size={17} />
               </button>
-
             </div>
           ) : (
             <>
@@ -195,9 +197,11 @@ export default function ProviderRegister() {
 
               <form onSubmit={handleRegister} className="space-y-5">
 
-                {/* Full Name */}
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#35451d]">
+                  <label
+                    htmlFor="name"
+                    className="mb-2 block text-sm font-semibold text-[#35451d]"
+                  >
                     Full Name
                   </label>
 
@@ -208,19 +212,23 @@ export default function ProviderRegister() {
                     />
 
                     <input
+                      id="name"
                       type="text"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter provider's full name"
+                      autoComplete="name"
                       className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
                     />
                   </div>
                 </div>
 
-                {/* Email */}
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#35451d]">
+                  <label
+                    htmlFor="email"
+                    className="mb-2 block text-sm font-semibold text-[#35451d]"
+                  >
                     Email Address
                   </label>
 
@@ -231,19 +239,23 @@ export default function ProviderRegister() {
                     />
 
                     <input
+                      id="email"
                       type="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Enter provider's email"
+                      autoComplete="email"
                       className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
                     />
                   </div>
                 </div>
 
-                {/* Service ID */}
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#35451d]">
+                  <label
+                    htmlFor="serviceId"
+                    className="mb-2 block text-sm font-semibold text-[#35451d]"
+                  >
                     Organization / Service ID
                   </label>
 
@@ -254,6 +266,7 @@ export default function ProviderRegister() {
                     />
 
                     <input
+                      id="serviceId"
                       type="text"
                       required
                       value={serviceId}
@@ -269,9 +282,11 @@ export default function ProviderRegister() {
                   </p>
                 </div>
 
-                {/* Password */}
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#35451d]">
+                  <label
+                    htmlFor="password"
+                    className="mb-2 block text-sm font-semibold text-[#35451d]"
+                  >
                     Password
                   </label>
 
@@ -282,11 +297,14 @@ export default function ProviderRegister() {
                     />
 
                     <input
+                      id="password"
                       type={showPassword ? "text" : "password"}
                       required
+                      minLength={8}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Create a password"
+                      autoComplete="new-password"
                       className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-12 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
                     />
 
@@ -309,9 +327,11 @@ export default function ProviderRegister() {
                   </p>
                 </div>
 
-                {/* Confirm Password */}
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#35451d]">
+                  <label
+                    htmlFor="confirmPassword"
+                    className="mb-2 block text-sm font-semibold text-[#35451d]"
+                  >
                     Confirm Password
                   </label>
 
@@ -322,11 +342,13 @@ export default function ProviderRegister() {
                     />
 
                     <input
+                      id="confirmPassword"
                       type={showConfirm ? "text" : "password"}
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm password"
+                      autoComplete="new-password"
                       className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-12 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
                     />
 
@@ -345,15 +367,16 @@ export default function ProviderRegister() {
                   </div>
                 </div>
 
-                {/* Error */}
                 {error && (
-                  <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600"
+                  >
                     <AlertCircle size={17} className="mt-0.5 shrink-0" />
                     {error}
                   </div>
                 )}
 
-                {/* Submit */}
                 <button
                   type="submit"
                   disabled={loading}
@@ -371,12 +394,10 @@ export default function ProviderRegister() {
                     </>
                   )}
                 </button>
-
               </form>
             </>
           )}
 
-          {/* Login Link */}
           {!success && (
             <div className="mt-7 border-t border-gray-100 pt-6 text-center">
               <p className="text-sm text-gray-500">
@@ -390,13 +411,11 @@ export default function ProviderRegister() {
               </p>
             </div>
           )}
-
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-400">
-          
+          © 2026 #tsema. All rights reserved.
         </p>
-
       </div>
     </main>
   );
