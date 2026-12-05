@@ -17,8 +17,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-const API_URL =
-  "https://gbv-backend-5x51.onrender.com/api/v1";
+const API_URL = "https://gbv-backend-5x51.onrender.com/api/v1";
 
 type RecordingType = "audio" | "video";
 
@@ -54,9 +53,11 @@ export default function EmergencyForm() {
   const [region, setRegion] = useState("addis-ababa");
   const [language, setLanguage] = useState("am");
   const [violenceType, setViolenceType] = useState("Physical violence");
-  const [incidentDate, setIncidentDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+
+  // Date values are initialized in the browser after mounting.
+  const [incidentDate, setIncidentDate] = useState("");
+  const [todayDate, setTodayDate] = useState("");
+
   const [locationText, setLocationText] = useState("");
 
   const [needs, setNeeds] = useState<string[]>(["medical"]);
@@ -74,6 +75,15 @@ export default function EmergencyForm() {
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
+  // Initialize the current date in the browser.
+  useEffect(() => {
+    const currentDate = new Date().toISOString().split("T")[0];
+
+    setTodayDate(currentDate);
+    setIncidentDate(currentDate);
+  }, []);
+
+  // Stop media streams and release recording URLs when appropriate.
   useEffect(() => {
     return () => {
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -305,7 +315,7 @@ export default function EmergencyForm() {
       setLocation(null);
       setLocationText("");
       setNeeds(["medical"]);
-      setIncidentDate(new Date().toISOString().split("T")[0]);
+      setIncidentDate(todayDate);
       setRecording(null);
 
       if (recordingUrl) {
@@ -317,6 +327,7 @@ export default function EmergencyForm() {
       setLocationConsent(false);
       setContactAllowed(false);
       setSubmitConsent(false);
+      setLocationError("");
       chunksRef.current = [];
 
     } catch (error) {
@@ -413,7 +424,7 @@ export default function EmergencyForm() {
                 <input
                   type="date"
                   value={incidentDate}
-                  max={new Date().toISOString().split("T")[0]}
+                  max={todayDate || undefined}
                   onChange={(e) => setIncidentDate(e.target.value)}
                   required
                   className={inputStyle}
