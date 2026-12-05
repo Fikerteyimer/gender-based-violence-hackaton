@@ -36,23 +36,7 @@ const navigation = [
  
 ];
 
-const departments = [
-  {
-    title: "Psychological",
-    href: "/admin/psychological",
-    icon: Brain,
-  },
-  {
-    title: "Legal",
-    href: "/admin/legal",
-    icon: Scale,
-  },
-  {
-    title: "Medical",
-    href: "/admin/medical",
-    icon: HeartPulse,
-  },
-];
+
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -106,32 +90,7 @@ export default function Sidebar() {
           </nav>
         </div>
 
-        <div>
-          <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-            Departments
-          </p>
-
-          <nav className="space-y-1">
-            {departments.map((item) => {
-              const active = pathname === item.href;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-                    active
-                      ? "bg-[#EEF3E5] text-[#536D0D]"
-                      : "text-gray-600 hover:bg-[#F5F8F1] hover:text-[#536D0D]"
-                  }`}
-                >
-                  <item.icon size={19} />
-                  {item.title}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+        
 
         <div>
           <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">

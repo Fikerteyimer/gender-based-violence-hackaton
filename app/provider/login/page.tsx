@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
-  User,
+  Mail,
   LockKeyhole,
   Eye,
   EyeOff,
@@ -14,33 +14,86 @@ import {
   ArrowLeft,
   AlertCircle,
   Building2,
+  Loader2,
 } from "lucide-react";
+
+const API_URL = "https://gbv-backend-5x51.onrender.com/api/v1";
 
 export default function ProviderLogin() {
   const router = useRouter();
 
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
 
-    // Frontend demonstration only
-    if (!username.trim() || !password.trim()) {
-      setError("Please enter your username and password.");
+    if (!email.trim() || !password.trim()) {
+      setError("Please enter your email and password.");
       return;
     }
 
-    router.push("/dashboard");
+    try {
+      setLoading(true);
+
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Invalid email or password."
+        );
+      }
+
+      // Support common token response formats.
+      const token =
+        data.token ||
+        data.accessToken ||
+        data.access_token ||
+        data.data?.token ||
+        data.data?.accessToken ||
+        data.data?.access_token;
+
+      if (!token) {
+        throw new Error(
+          "Login succeeded, but no authentication token was returned. Please check the backend response."
+        );
+      }
+
+      // Keep the token for authenticated dashboard requests.
+      sessionStorage.setItem("token", token);
+
+      // Login successful.
+      router.push("/dashboard");
+
+    } catch (err) {
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("Unable to connect to the server. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#F5F8F1] px-5 py-10">
-
       <div className="w-full max-w-md">
 
         {/* Back to website */}
@@ -54,7 +107,6 @@ export default function ProviderLogin() {
 
         {/* Logo */}
         <div className="mb-8 text-center">
-
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#718D16] text-white shadow-md">
             <ShieldCheck size={34} />
           </div>
@@ -66,7 +118,6 @@ export default function ProviderLogin() {
           <p className="mt-2 text-sm text-gray-500">
             Sign in to manage your organization's services.
           </p>
-
         </div>
 
         {/* Login Card */}
@@ -91,26 +142,27 @@ export default function ProviderLogin() {
 
           <form onSubmit={handleLogin} className="space-y-5">
 
-            {/* Username */}
+            {/* Email */}
             <div>
               <label className="mb-2 block text-sm font-semibold text-[#35451d]">
-                Username
+                Email Address
               </label>
 
               <div className="relative">
-                <User
+                <Mail
                   size={19}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
                 />
 
                 <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter your username"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email"
                   autoComplete="username"
                   required
-                  className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
+                  disabled={loading}
+                  className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10 disabled:opacity-60"
                 />
               </div>
             </div>
@@ -134,7 +186,8 @@ export default function ProviderLogin() {
                   placeholder="Enter your password"
                   autoComplete="current-password"
                   required
-                  className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-12 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10"
+                  disabled={loading}
+                  className="w-full rounded-xl border border-gray-200 bg-[#FAFCF8] py-3.5 pl-12 pr-12 text-sm text-gray-800 outline-none transition focus:border-[#718D16] focus:ring-2 focus:ring-[#718D16]/10 disabled:opacity-60"
                 />
 
                 <button
@@ -154,19 +207,29 @@ export default function ProviderLogin() {
 
             {/* Error */}
             {error && (
-              <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600">
-                <AlertCircle size={17} />
-                {error}
+              <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                <AlertCircle size={17} className="mt-0.5 shrink-0" />
+                <span>{error}</span>
               </div>
             )}
 
             {/* Login */}
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#718D16] py-4 text-sm font-semibold text-white transition hover:bg-[#536D0D]"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#718D16] py-4 text-sm font-semibold text-white transition hover:bg-[#536D0D] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign In
-              <ArrowRight size={18} />
+              {loading ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  Sign In
+                  <ArrowRight size={18} />
+                </>
+              )}
             </button>
 
           </form>

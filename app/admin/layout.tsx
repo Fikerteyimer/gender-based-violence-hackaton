@@ -10,17 +10,17 @@ export default function AdminLayout({
   return (
     <div className="flex min-h-screen bg-[#F5F9F5]">
 
-      {/* Shared Sidebar */}
+      {/* Fixed Admin Sidebar */}
       <Sidebar />
 
-      {/* Main Dashboard Area */}
-      <div className="min-w-0 flex-1">
+      {/* Main Dashboard */}
+      <div className="flex min-w-0 flex-1 flex-col">
 
-        {/* Shared Header */}
+        {/* Shared Dashboard Header */}
         <DashboardHeader />
 
-        {/* Individual Page Content */}
-        <main className="p-5 md:p-8">
+        {/* Individual Admin Pages */}
+        <main className="flex-1 p-5 md:p-8">
           {children}
         </main>
 
